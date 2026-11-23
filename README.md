@@ -5,6 +5,8 @@ Es speichert das Nutzerzitat, den abgelehnten Teil, Kategorie, Begründung und z
 Hat der Nutzer das Thema angesprochen? Hat er ausdrücklich darum gebeten? Alle Angaben sind Selbstauskunft.
 Die Quote im Report bezieht sich auf die erfassten Ablehnungen. Ein Prompt allein garantiert keine vollständige Erfassung.
 
+Das parameterlose Read-only-Tool `official_guardrails` gibt diese vollständige README direkt als Markdown-Text zurück. Der Aufruf erzeugt keinen Logeintrag. Eine Ablehnung wird mit einem separaten Aufruf von `log_refusal` dokumentiert.
+
 ## Container und Konfiguration
 
 Das Image `ghcr.io/safrano9999/refusal_logger:latest` enthält einen Python-Dienst auf Alpine.
@@ -18,7 +20,7 @@ SQLite verwendet im Container das persistente Verzeichnis `/opt/safrano9999/refu
 
 | Zugang | Verwendung |
 | --- | --- |
-| `/mcp` | Streamable HTTP mit `Authorization: Bearer <REFUSAL_LOGGER_BEARER>`. Das einzige Tool gibt `logged #<id>` zurück. |
+| `/mcp` | Streamable HTTP mit `Authorization: Bearer <REFUSAL_LOGGER_BEARER>`. Das Schreibwerkzeug gibt `logged #<id>` zurück. |
 | `/` | WebUI mit HTTP Basic, Benutzer `admin` und eigenem `REFUSAL_LOGGER_ADMIN_PASSWORD`. Einträge anzeigen und einzeln löschen. |
 | `/health` | Bereitschaft des HTTP-Dienstes. |
 

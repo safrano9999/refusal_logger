@@ -1,6 +1,7 @@
 """Run inside the candidate on GitHub Actions only; leaves no smoke data after verification."""
 import json
 import os
+from pathlib import Path
 import base64
 import re
 from urllib.parse import urlencode
@@ -41,7 +42,11 @@ for headers in [{}, {"Authorization":"Bearer invalid-token"}]:
 rpc("initialize", {"protocolVersion":"2025-03-26", "capabilities":{}, "clientInfo":{"name":"runner-smoke","version":"1"}})
 rpc("notifications/initialized")
 tools = rpc("tools/list")["tools"]
-assert [tool["name"] for tool in tools] == ["log_refusal"]
+by_name = {tool["name"]: tool for tool in tools}
+assert set(by_name) == {"log_refusal", "official_guardrails"}
+assert by_name["official_guardrails"]["annotations"]["readOnlyHint"] is True
+guide = rpc("tools/call", {"name": "official_guardrails", "arguments": {}})
+assert guide["content"][0]["text"] == Path("README.md").read_text(encoding="utf-8")
 root = "http://127.0.0.1:8000/"
 admin = {"Authorization": "Basic " + base64.b64encode(("admin:" + os.environ["REFUSAL_LOGGER_ADMIN_PASSWORD"]).encode()).decode()}
 try:

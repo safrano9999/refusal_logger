@@ -5,7 +5,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 REFUSAL_DB=/opt/safrano9999/ref
 RUN apk add --no-cache libpq && addgroup -S logger && adduser -S -G logger logger
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
-COPY store.py server.py report.py webui.py ./
+COPY README.md store.py server.py report.py webui.py ./
 COPY templates ./templates
 COPY tests ./tests
 COPY scripts ./scripts

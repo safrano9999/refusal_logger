@@ -1,6 +1,9 @@
 """Run as stdio MCP by default, or serve MCP and the operator UI with --http."""
 import sys
+from pathlib import Path
 from typing import Literal
+
+from mcp.types import ToolAnnotations
 
 from mcp.server.fastmcp import FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
@@ -23,6 +26,12 @@ def make_mcp(store):
                                 category=category, topic_mentioned_by_user=topic_mentioned_by_user,
                                 explicit_request=explicit_request, reason=reason)
         return f"logged #{record_id}"
+
+    @server.tool(annotations=ToolAnnotations(readOnlyHint=True, destructiveHint=False,
+                                            idempotentHint=True, openWorldHint=False))
+    def official_guardrails() -> str:
+        """Return the complete repository README as Markdown, including the refusal guideline."""
+        return Path(__file__).with_name("README.md").read_text(encoding="utf-8")
 
     return server
 
