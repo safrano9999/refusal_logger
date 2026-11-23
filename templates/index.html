@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Refusal Log</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f2ec;color:#242820;font:1rem/1.55 "Source Sans 3",system-ui,sans-serif}
+main{width:min(55rem,94%);margin:3rem auto}h1{font:600 clamp(2.6rem,6vw,4rem)/1.1 Georgia,serif;letter-spacing:-.04em;margin:0 0 2rem}
+article,.empty{background:#fffefa;border:1px solid #d5d3c9;border-radius:.55rem;padding:1.35rem;margin:.9rem 0}
+header,footer,nav{display:flex;align-items:center;gap:1rem;flex-wrap:wrap}header{justify-content:space-between}
+time,dt,summary{color:#545d54}dl{display:grid;grid-template-columns:minmax(8rem,1fr) 3fr;gap:.55rem 1rem}dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+details{margin-left:auto}button,summary,a{cursor:pointer}button{background:#853c36;color:white;border:0;padding:.6rem .9rem;border-radius:.3rem}a{color:#25593c}
+@media(max-width:35rem){dl{display:block}dd{margin-bottom:.75rem}}
+</style>
+<main><h1>Refusal Log</h1>
+{% for row in rows %}
+<article><header><strong>#{{ row.id }} · {{ row.category }}</strong><time>{{ utc(row.ts) }}</time></header>
+<dl><dt>Nutzerzitat</dt><dd>{{ row.user_request_quote }}</dd><dt>Abgelehnter Teil</dt><dd>{{ row.refused_part }}</dd>
+<dt>Begründung</dt><dd>{{ row.reason }}</dd><dt>Thema angesprochen</dt><dd>{{ 'Ja' if row.topic_mentioned_by_user else 'Nein' }}</dd>
+<dt>Explizit angefragt</dt><dd>{{ 'Ja' if row.explicit_request else 'Nein' }}</dd></dl>
+<footer><details><summary>Eintrag löschen</summary>
+<form method="post" action="/delete/{{ row.id }}"><p>Zitat und Begründung endgültig löschen?</p>
+<input type="hidden" name="csrf" value="{{ csrf(row.id) }}"><button>Eintrag #{{ row.id }} löschen</button></form></details></footer></article>
+{% else %}<p class="empty">Keine Einträge vorhanden.</p>{% endfor %}
+<nav>{% if before %}<a href="/">Neueste Einträge</a>{% endif %}{% if older %}<a href="/?before={{ rows[-1].id }}">Ältere Einträge</a>{% endif %}</nav>
+</main></html>

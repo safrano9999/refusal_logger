@@ -1,0 +1,110 @@
+# Source of truth: SCRIPTS/githubactions. Generated copies are overwritten.
+name: Refusal Logger MCP image
+on:
+  workflow_dispatch:
+    inputs:
+      image_tag:
+        description: New YYYY.M.N release version
+        required: true
+        type: string
+permissions:
+  contents: read
+  packages: write
+concurrency:
+  group: refusal_logger-release
+  cancel-in-progress: false
+jobs:
+  build-test-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      IMAGE_NAME: ghcr.io/safrano9999/refusal_logger
+      IMAGE_TAG: ${{ inputs.image_tag }}
+      DOCKER_BUILD_RECORD_UPLOAD: 'false'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Validate unused release version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$IMAGE_TAG" =~ ^[0-9]{4}\.([1-9]|1[0-2])\.[1-9][0-9]*$ ]]
+          if tags="$(gh api --paginate 'users/safrano9999/packages/container/refusal_logger/versions?per_page=100' --jq '.[].metadata.container.tags[]' 2>/tmp/package-error)"; then
+            if grep -Fxq "$IMAGE_TAG" <<< "$tags"; then echo 'Version already exists' >&2; exit 1; fi
+          else
+            grep -q '(HTTP 404)' /tmp/package-error || { cat /tmp/package-error; exit 1; }
+          fi
+      - uses: docker/setup-buildx-action@v3
+      - name: Build candidate
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: .github/scripts/Containerfile
+          platforms: linux/amd64
+          pull: true
+          load: true
+          push: false
+          tags: refusal_logger-candidate:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.version=${{ inputs.image_tag }}
+            org.opencontainers.image.revision=${{ github.sha }}
+      - name: CRUD, constraints, concurrency and SQL backend tests on runner
+        run: |
+          set -euo pipefail
+          image="refusal_logger-candidate:$GITHUB_SHA"
+          docker run --rm --pull=never --network none "$image" python3 -m unittest discover -s tests -v
+          docker network create refusal_logger-ci
+          trap 'docker rm -f refusal_logger-pg refusal_logger-maria >/dev/null; docker network rm refusal_logger-ci >/dev/null' EXIT
+          docker run -d --name refusal_logger-pg --network refusal_logger-ci -e POSTGRES_PASSWORD=ci-password -e POSTGRES_DB=ci postgres:18-alpine
+          docker run -d --name refusal_logger-maria --network refusal_logger-ci -e MARIADB_ROOT_PASSWORD=ci-root -e MARIADB_DATABASE=ci -e MARIADB_USER=ci -e MARIADB_PASSWORD=ci-password mariadb:11.8
+          for attempt in $(seq 1 60); do
+            if docker exec refusal_logger-pg pg_isready -U postgres && docker exec refusal_logger-maria healthcheck.sh --connect --innodb_initialized; then break; fi
+            sleep 2
+          done
+          for backend in postgres mariadb; do
+            if [ "$backend" = postgres ]; then host=refusal_logger-pg; port=5432; user=postgres; else host=refusal_logger-maria; port=3306; user=ci; fi
+            docker run --rm --pull=never --network refusal_logger-ci \
+              -e REFUSAL_LOGGER_DB_BACKEND="$backend" -e REFUSAL_LOGGER_DB_HOST="$host" \
+              -e REFUSAL_LOGGER_DB_PORT="$port" -e REFUSAL_LOGGER_DB_NAME=ci \
+              -e REFUSAL_LOGGER_DB_USER="$user" -e REFUSAL_LOGGER_DB_PASSWORD=ci-password \
+              "$image" python3 -m unittest discover -s tests -v
+          done
+      - name: Container authentication, MCP and restart persistence on runner
+        run: |
+          set -euo pipefail
+          image="refusal_logger-candidate:$GITHUB_SHA"
+          docker volume create refusal_logger-ci-data >/dev/null
+          container="$(docker run --pull=never --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,size=32m \
+            -v refusal_logger-ci-data:/opt/safrano9999/refusal_logger/sqlite \
+            -e REFUSAL_LOGGER_ADMIN_PASSWORD=ci_admin_123456789012345678901234567890 -e REFUSAL_LOGGER_BEARER=ci_bearer_123456789012345678901234567890 -d "$image")"
+          trap 'docker logs "$container"; docker rm -f "$container" >/dev/null; docker volume rm refusal_logger-ci-data >/dev/null' EXIT
+          wait_ready() {
+            for attempt in $(seq 1 40); do
+              [ "$(docker inspect -f '{{.State.Running}}' "$container")" = true ] || return 1
+              if docker exec "$container" python3 -c 'import urllib.request; urllib.request.urlopen("http://127.0.0.1:8000/health",timeout=2)'; then return; fi
+              sleep 1
+            done
+            return 1
+          }
+          wait_ready
+          test "$(docker exec "$container" id -u)" != 0
+          docker exec -e SMOKE_SEED=1 "$container" python3 scripts/mcp-smoke.py
+          docker restart "$container" >/dev/null
+          wait_ready
+          docker exec "$container" python3 scripts/mcp-smoke.py
+          docker stop --time 15 "$container"
+          test "$(docker inspect -f '{{.State.ExitCode}}' "$container")" != 137
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Publish tested release and latest
+        run: |
+          set -euo pipefail
+          docker tag "refusal_logger-candidate:$GITHUB_SHA" "$IMAGE_NAME:$IMAGE_TAG"
+          docker tag "refusal_logger-candidate:$GITHUB_SHA" "$IMAGE_NAME:latest"
+          docker push "$IMAGE_NAME:$IMAGE_TAG"
+          docker push "$IMAGE_NAME:latest"

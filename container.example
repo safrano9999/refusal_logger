@@ -1,0 +1,15 @@
+#CONTAINER-NAME
+CONTAINER_NAME=refusal_logger
+#container-command: image
+IMAGE=ghcr.io/safrano9999/refusal_logger:latest
+# Optional host publication; Caddy uses the shared Rafael network directly.
+#container-port: REFUSAL_LOGGER_PUBLISH_PORT 8000
+REFUSAL_LOGGER_PUBLISH_PORT=
+
+#repeat-group: ADDITIONAL_LINE suffix02 ADDITIONAL_LINE
+#repeat-freeform: ADDITIONAL_LINE
+ADDITIONAL_LINE=Pull=never
+ADDITIONAL_LINE_02=Network=core
+ADDITIONAL_LINE_03=NoNewPrivileges=true
+ADDITIONAL_LINE_04=ReadOnly=true
+ADDITIONAL_LINE_05=Tmpfs=/tmp:rw,nosuid,nodev,size=32m
