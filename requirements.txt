@@ -1,6 +1,6 @@
 mcp==1.30.0
 SQLAlchemy==2.1.9
-psycopg==3.3.9
+psycopg[binary]==3.3.9
 PyMySQL[rsa]==1.2.4
 Jinja2==3.1.6
 uvicorn==0.54.0

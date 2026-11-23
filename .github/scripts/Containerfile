@@ -2,7 +2,7 @@
 FROM docker.io/library/python:3.13-alpine@sha256:9ef1a599f863231c3d91e941389bfdc4a2d6070557243d54df1a4e57015b960e
 WORKDIR /opt/safrano9999/refusal_logger
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 REFUSAL_DB=/opt/safrano9999/refusal_logger/sqlite/refusals.db
-RUN apk add --no-cache libpq && addgroup -S logger && adduser -S -G logger logger
+RUN addgroup -S logger && adduser -S -G logger logger
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY README.md store.py server.py report.py webui.py ./
