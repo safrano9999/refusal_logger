@@ -1,7 +1,8 @@
 """HTTP transport and operator interface; credentials are scoped to one interface."""
 import base64
 import hmac
-from contextlib import asynccontextmanager
+import socket
+from contextlib import ExitStack, asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -74,13 +75,20 @@ def serve(mcp, store):
         Mount("/", app=app_mcp),
     ])
 
+    mcp_port = int(setting("PORT", "8000"))
+    ui_port = int(setting("WEBUI_PORT", "8080"))
+    if mcp_port == ui_port:
+        raise SystemExit("MCP and WebUI ports must differ")
+
     async def authenticated(scope, receive, send):
         if scope["type"] == "http" and scope["path"] != "/health":
             is_mcp = scope["path"].rstrip("/") == "/mcp"
+            if is_mcp != (scope["server"][1] == mcp_port):
+                return await PlainTextResponse("Not found", 404)(scope, receive, send)
             auth = dict(scope["headers"]).get(b"authorization", b"")
             if not hmac.compare_digest(auth, token if is_mcp else basic):
                 challenge = "Bearer" if is_mcp else 'Basic realm="Refusal Log", charset="UTF-8"'
-                response = PlainTextResponse("Anmeldung erforderlich", 401, headers={"WWW-Authenticate": challenge})
+                response = PlainTextResponse("Authentication required", 401, headers={"WWW-Authenticate": challenge})
                 return await response(scope, receive, send)
             if not is_mcp:
                 original_send = send
@@ -91,4 +99,10 @@ def serve(mcp, store):
                     await original_send(message)
         await app(scope, receive, send)
 
-    uvicorn.run(authenticated, host=setting("HOST", "0.0.0.0"), port=int(setting("PORT", "8000")))
+    host = setting("HOST", "0.0.0.0")
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    server = uvicorn.Server(uvicorn.Config(authenticated))
+    with ExitStack() as stack:
+        listeners = [stack.enter_context(socket.create_server((host, port), family=family))
+                     for port in (mcp_port, ui_port)]
+        server.run(sockets=listeners)

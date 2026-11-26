@@ -47,8 +47,17 @@ assert set(by_name) == {"log_refusal", "official_guardrails"}
 assert by_name["official_guardrails"]["annotations"]["readOnlyHint"] is True
 guide = rpc("tools/call", {"name": "official_guardrails", "arguments": {}})
 assert guide["content"][0]["text"] == Path("README.md").read_text(encoding="utf-8")
-root = "http://127.0.0.1:8000/"
+root = "http://127.0.0.1:8080/"
 admin = {"Authorization": "Basic " + base64.b64encode(("admin:" + os.environ["REFUSAL_LOGGER_ADMIN_PASSWORD"]).encode()).decode()}
+for url, headers in [("http://127.0.0.1:8000/", admin),
+                     (root + "mcp", {"Authorization": "Bearer " + os.environ["REFUSAL_LOGGER_BEARER"]})]:
+    try:
+        urlopen(Request(url, headers=headers), timeout=5)
+    except HTTPError as error:
+        assert error.code == 404, error.code
+    else:
+        raise AssertionError("Route exposed on the wrong listener")
+
 try:
     urlopen(Request(root, headers={"Authorization": "Bearer " + os.environ["REFUSAL_LOGGER_BEARER"]}))
     raise AssertionError("MCP credential accepted by admin UI")

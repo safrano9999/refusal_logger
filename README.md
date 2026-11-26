@@ -18,11 +18,14 @@ eine vorhandene Datenbank und einen Benutzer mit DDL- und DML-Rechten für seine
 `REFUSAL_LOGGER_DB_PREFIX` trennt die Tabellen in gemeinsam genutzten Datenbanken.
 SQLite verwendet im Container das persistente Verzeichnis `/opt/safrano9999/refusal_logger/sqlite`.
 
-| Zugang | Verwendung |
-| --- | --- |
-| `/mcp` | Streamable HTTP mit `Authorization: Bearer <REFUSAL_LOGGER_BEARER>`. Das Schreibwerkzeug gibt `logged #<id>` zurück. |
-| `/` | WebUI mit HTTP Basic, Benutzer `admin` und eigenem `REFUSAL_LOGGER_ADMIN_PASSWORD`. Einträge anzeigen und einzeln löschen. |
-| `/health` | Bereitschaft des HTTP-Dienstes. |
+Caddy publishes one HTTPS port on the host. The logger uses the shared Podman
+network without publishing a host port. The proxy preserves the request path.
+
+| Public path | Container listener | Authentication and purpose |
+| --- | --- | --- |
+| `/mcp` | `refusal_logger:8000` | Streamable HTTP MCP using `Authorization: Bearer <REFUSAL_LOGGER_BEARER>`. |
+| `/` | `refusal_logger:8080` | WebUI using HTTP Basic with username `admin` and `REFUSAL_LOGGER_ADMIN_PASSWORD`. |
+| `/health` | Both listeners | HTTP readiness probe. |
 
 Beide Zugangsdaten müssen verschieden sein und jeweils mindestens 32 Zeichen enthalten.
 Für Zugriffe außerhalb des internen Netzes HTTPS am Reverse Proxy verwenden.
