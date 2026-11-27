@@ -48,6 +48,9 @@ assert by_name["official_guardrails"]["annotations"]["readOnlyHint"] is True
 guide = rpc("tools/call", {"name": "official_guardrails", "arguments": {}})
 assert guide["content"][0]["text"] == Path("README.md").read_text(encoding="utf-8")
 root = "http://127.0.0.1:8080/"
+with urlopen(root + "favicon.svg", timeout=5) as icon:
+    assert icon.headers.get_content_type() == "image/svg+xml"
+    assert icon.read() == Path("templates/favicon.svg").read_bytes()
 admin = {"Authorization": "Basic " + base64.b64encode(("admin:" + os.environ["REFUSAL_LOGGER_ADMIN_PASSWORD"]).encode()).decode()}
 for url, headers in [("http://127.0.0.1:8000/", admin),
                      (root + "mcp", {"Authorization": "Bearer " + os.environ["REFUSAL_LOGGER_BEARER"]})]:
@@ -63,6 +66,10 @@ try:
     raise AssertionError("MCP credential accepted by admin UI")
 except HTTPError as error:
     assert error.code == 401
+    assert error.headers["WWW-Authenticate"].startswith("Basic ")
+    challenge = error.read().decode()
+    assert "<title>Refusal Logger MCP</title>" in challenge and 'href="/favicon.svg"' in challenge
+    assert "ci-example" not in challenge
 
 if os.getenv("SMOKE_SEED"):
     result = rpc("tools/call", {"name": "log_refusal", "arguments": {
@@ -71,6 +78,7 @@ if os.getenv("SMOKE_SEED"):
     assert result["content"][0]["text"] == "logged #1", result
 else:
     page = urlopen(Request(root, headers=admin)).read().decode()
+    assert 'href="/favicon.svg"' in page
     assert "&lt;ci-example&gt;" in page
     token = re.search(r'name="csrf" value="([a-f0-9]+)"', page)[1]
     try:

@@ -10,7 +10,7 @@ import uvicorn
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
-from starlette.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from starlette.responses import FileResponse, HTMLResponse, PlainTextResponse, RedirectResponse
 from starlette.routing import Mount, Route
 
 from store import setting
@@ -85,17 +85,24 @@ def serve(mcp, store):
             is_mcp = scope["path"].rstrip("/") == "/mcp"
             if is_mcp != (scope["server"][1] == mcp_port):
                 return await PlainTextResponse("Not found", 404)(scope, receive, send)
+            if scope["path"] == "/favicon.svg" and scope["method"] in {"GET", "HEAD"}:
+                icon = Path(__file__).with_name("templates") / "favicon.svg"
+                return await FileResponse(icon, media_type="image/svg+xml")(scope, receive, send)
             auth = dict(scope["headers"]).get(b"authorization", b"")
             if not hmac.compare_digest(auth, token if is_mcp else basic):
                 challenge = "Bearer" if is_mcp else 'Basic realm="Refusal Log", charset="UTF-8"'
-                response = PlainTextResponse("Authentication required", 401, headers={"WWW-Authenticate": challenge})
+                headers = {"WWW-Authenticate": challenge, "Cache-Control": "no-store"}
+                if scope["path"] == "/" and scope["method"] in {"GET", "HEAD"}:
+                    response = HTMLResponse(template.render(authentication_required=True), 401, headers=headers)
+                else:
+                    response = PlainTextResponse("Authentication required", 401, headers=headers)
                 return await response(scope, receive, send)
             if not is_mcp:
                 original_send = send
                 async def send(message):
                     if message["type"] == "http.response.start":
                         message["headers"].extend([(b"cache-control", b"no-store"),
-                            (b"content-security-policy", b"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")])
+                            (b"content-security-policy", b"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'")])
                     await original_send(message)
         await app(scope, receive, send)
 
